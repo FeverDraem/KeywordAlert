@@ -1,12 +1,12 @@
 name: Build app
 
-# - Every push to main: builds the APK as a quick check (downloadable from the Actions run).
-# - Pushing a tag like v0.0.2: builds it AND publishes a GitHub Release with the APK,
-#   which is what the in-app "Check for update" button installs.
+# The app's version lives in version.txt (e.g. 0.0.2).
+# - Push to main with a NEW version in version.txt -> builds a signed APK and publishes
+#   a GitHub Release (tag v<version>). That's what the in-app "Check for update" installs.
+# - Push to main without changing the version -> just checks the code still builds.
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -27,43 +27,46 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Work out version
+      - name: Is this a new version?
         id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "name=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          V=$(tr -d ' \r\n' < version.txt)
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "v$V is already released; doing a build check only."
           else
-            echo "name=0.0.0" >> "$GITHUB_OUTPUT"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "v$V is new; will publish a release."
           fi
 
+      - name: Build check (debug)
+        if: steps.ver.outputs.release != 'true'
+        run: gradle assembleDebug -PappVersionName=${{ steps.ver.outputs.name }} -PupdateRepo=${{ github.repository }}
+
       - name: Build signed APK
+        if: steps.ver.outputs.release == 'true'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          mkdir -p out
           if [ -z "$KEYSTORE_PASSWORD" ]; then
-            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-              echo "::error::Add the KEYSTORE_PASSWORD secret in Settings > Secrets and variables > Actions"
-              exit 1
-            fi
-            # No secret yet: just make sure the code compiles.
-            gradle assembleDebug -PappVersionName=${{ steps.ver.outputs.name }} -PupdateRepo=${{ github.repository }}
-            cp app/build/outputs/apk/debug/app-debug.apk "out/KeywordAlert-${{ steps.ver.outputs.name }}-debug.apk"
-            exit 0
+            echo "::error::Add the KEYSTORE_PASSWORD secret in Settings > Secrets and variables > Actions"
+            exit 1
           fi
           gradle assembleRelease \
             -PappVersionName=${{ steps.ver.outputs.name }} \
             -PupdateRepo=${{ github.repository }}
+          mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk "out/KeywordAlert-${{ steps.ver.outputs.name }}.apk"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: KeywordAlert-${{ steps.ver.outputs.name }}
-          path: out/*.apk
-
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.ver.outputs.release == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.name }}
+          target_commitish: ${{ github.sha }}
+          name: Keyword Alert ${{ steps.ver.outputs.name }}
           files: out/*.apk
           generate_release_notes: true

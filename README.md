@@ -14,12 +14,8 @@ a keyword or phrase you choose (for example **VTO**), so it doesn't get buried i
 - "Check for update" downloads and installs the newest release from this repo.
 
 ## Releasing a new version
-Push a tag; GitHub Actions builds and publishes the APK:
+Bump the number in `version.txt` (by 0.0.1) and push to main; GitHub Actions builds and publishes the APK as a release.
 
-```
-git tag v0.0.2
-git push origin v0.0.2
-```
 
 Versions go up by 0.0.1 each release. The build needs the `KEYSTORE_PASSWORD` secret
 (Settings → Secrets and variables → Actions). Every release is signed with the same key
