@@ -55,9 +55,18 @@ jobs:
             echo "::error::Add the KEYSTORE_PASSWORD secret in Settings > Secrets and variables > Actions"
             exit 1
           fi
-          gradle assembleRelease \
+          if ! keytool -list -keystore signing/release.p12 -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" > /dev/null 2>&1; then
+            echo "::error::KEYSTORE_PASSWORD secret doesn't unlock signing/release.p12 (check for typos or extra spaces)"
+            exit 1
+          fi
+          set -o pipefail
+          if ! gradle assembleRelease \
             -PappVersionName=${{ steps.ver.outputs.name }} \
-            -PupdateRepo=${{ github.repository }}
+            -PupdateRepo=${{ github.repository }} 2>&1 | tee build.log; then
+            msg=$(grep -A8 "What went wrong" build.log | head -12 | tr '\n' ' ' | cut -c1-900)
+            echo "::error::Gradle failed: $msg"
+            exit 1
+          fi
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk "out/KeywordAlert-${{ steps.ver.outputs.name }}.apk"
 
