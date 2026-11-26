@@ -40,14 +40,20 @@ jobs:
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
+          mkdir -p out
           if [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "::error::Add the KEYSTORE_PASSWORD secret in Settings > Secrets and variables > Actions"
-            exit 1
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              echo "::error::Add the KEYSTORE_PASSWORD secret in Settings > Secrets and variables > Actions"
+              exit 1
+            fi
+            # No secret yet: just make sure the code compiles.
+            gradle assembleDebug -PappVersionName=${{ steps.ver.outputs.name }} -PupdateRepo=${{ github.repository }}
+            cp app/build/outputs/apk/debug/app-debug.apk "out/KeywordAlert-${{ steps.ver.outputs.name }}-debug.apk"
+            exit 0
           fi
           gradle assembleRelease \
             -PappVersionName=${{ steps.ver.outputs.name }} \
             -PupdateRepo=${{ github.repository }}
-          mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk "out/KeywordAlert-${{ steps.ver.outputs.name }}.apk"
 
       - uses: actions/upload-artifact@v4
