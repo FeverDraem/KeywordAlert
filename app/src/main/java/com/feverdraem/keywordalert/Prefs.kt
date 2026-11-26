@@ -39,6 +39,11 @@ class Prefs(context: Context) {
         get() = sp.getString("soundUri", null)
         set(v) = sp.edit().putString("soundUri", v).apply()
 
+    /** Optional GitHub token, only needed if the repo is private. */
+    var githubToken: String
+        get() = sp.getString("githubToken", "") ?: ""
+        set(v) = sp.edit().putString("githubToken", v.trim()).apply()
+
     /** Recent matches, newest first. Each entry: "time\u001Fapp\u001Ftext". */
     var matchLog: List<String>
         get() = sp.getString("matchLog", "")!!.split('\u001E').filter { it.isNotEmpty() }

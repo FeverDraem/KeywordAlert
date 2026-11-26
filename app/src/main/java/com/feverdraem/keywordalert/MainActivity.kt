@@ -183,6 +183,18 @@ class MainActivity : Activity() {
         updateStatus = body()
         root.addView(updateStatus)
         root.addView(button("Check for update") { checkForUpdate() })
+        root.addView(body("GitHub token (only needed if the repo is private):"))
+        val tokenBox = EditText(this).apply {
+            setText(prefs.githubToken)
+            hint = "leave empty for a public repo"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSingleLine = true
+        }
+        root.addView(tokenBox)
+        root.addView(button("Save token") {
+            prefs.githubToken = tokenBox.text.toString()
+            Toast.makeText(this, "Token saved", Toast.LENGTH_SHORT).show()
+        })
     }
 
     private fun refresh() {
@@ -284,13 +296,13 @@ class MainActivity : Activity() {
         updateStatus.text = "Checking…"
         Thread {
             try {
-                val rel = Updater.findNewer(BuildConfig.UPDATE_REPO, BuildConfig.VERSION_NAME)
+                val rel = Updater.findNewer(BuildConfig.UPDATE_REPO, BuildConfig.VERSION_NAME, prefs.githubToken)
                 if (rel == null) {
                     runOnUiThread { updateStatus.text = "You're on the latest version (${BuildConfig.VERSION_NAME})." }
                     return@Thread
                 }
                 runOnUiThread { updateStatus.text = "Downloading ${rel.version}…" }
-                val apk = Updater.download(this, rel) { pct ->
+                val apk = Updater.download(this, rel, prefs.githubToken) { pct ->
                     runOnUiThread { updateStatus.text = "Downloading ${rel.version}… $pct%" }
                 }
                 runOnUiThread {
